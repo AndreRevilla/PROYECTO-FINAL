@@ -1,0 +1,33 @@
+# Jenkins + SonarQube locales para el pipeline del proyecto
+# Uso:  docker compose -f ci/jenkins/docker-compose.yml up -d --build
+#   Jenkins:   http://localhost:8080
+#   SonarQube: http://localhost:9000  (usuario/clave inicial: admin / admin)
+services:
+  jenkins:
+    build: .
+    container_name: proyecto-final-jenkins
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+      - "50000:50000"
+    volumes:
+      - jenkins_home:/var/jenkins_home
+    depends_on:
+      - sonarqube
+
+  sonarqube:
+    image: sonarqube:lts-community
+    container_name: proyecto-final-sonarqube
+    restart: unless-stopped
+    ports:
+      - "9000:9000"
+    environment:
+      - SONAR_ES_BOOTSTRAP_CHECKS_DISABLE=true
+    volumes:
+      - sonarqube_data:/opt/sonarqube/data
+      - sonarqube_extensions:/opt/sonarqube/extensions
+
+volumes:
+  jenkins_home:
+  sonarqube_data:
+  sonarqube_extensions:
