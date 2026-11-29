@@ -1,7 +1,8 @@
 // Pipeline CI/CD – Proyecto Final Ingeniería de Software II
 // Etapas: a) Construcción automática (Gradle)
-//         b) Análisis estático (SonarQube)
-//         c) Pruebas unitarias (JUnit 5 + Mockito + JaCoCo)
+//         b) Pruebas unitarias (JUnit 5 + Mockito + JaCoCo)
+//         c) Análisis estático (SonarQube)
+//         d) Pruebas funcionales (Selenium + Docker Compose)
 // Se dispara con cada push al repositorio (webhook de GitHub).
 
 pipeline {
@@ -45,7 +46,7 @@ pipeline {
             }
         }
 
-        // c) Pruebas unitarias (se ejecutan antes de Sonar para enviarle la cobertura)
+        // b) Pruebas unitarias (se ejecutan antes de Sonar para enviarle la cobertura)
         stage('Pruebas Unitarias (JUnit)') {
             steps {
                 sh './gradlew unitTest jacocoUnitTestReport'
@@ -60,10 +61,9 @@ pipeline {
             }
         }
 
-        // b) Análisis estático de código fuente
+        // c) Análisis estático de código fuente
         stage('Análisis Estático (SonarQube)') {
             steps {
-                // 'SonarQube' = nombre del servidor en Manage Jenkins > System > SonarQube servers
                 withSonarQubeEnv('SonarQube') {
                     sh './gradlew sonar -x test'
                 }
@@ -73,8 +73,26 @@ pipeline {
         stage('Quality Gate') {
             steps {
                 timeout(time: 5, unit: 'MINUTES') {
-                    // Requiere el webhook de SonarQube -> http://jenkins:8080/sonarqube-webhook/
                     waitForQualityGate abortPipeline: false
+                }
+            }
+        }
+
+        // d) Pruebas funcionales automatizadas en entorno aislado con Docker Compose
+        stage('Pruebas Funcionales (Selenium)') {
+            steps {
+                script {
+                    try {
+                        sh 'docker compose -p ci-test -f ci/docker-compose.test.yml up -d --build --wait'
+                        sh 'SELENIUM_REMOTE_URL=http://host.docker.internal:4444/wd/hub APP_URL=http://app:8030 mvn -f selenium-tests/pom.xml test -Dtest=StudentsRegistrationSeleniumTest'
+                    } finally {
+                        sh 'docker compose -p ci-test -f ci/docker-compose.test.yml down -v || true'
+                    }
+                }
+            }
+            post {
+                always {
+                    junit testResults: 'selenium-tests/target/surefire-reports/*.xml', allowEmptyResults: true
                 }
             }
         }
