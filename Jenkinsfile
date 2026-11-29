@@ -4,7 +4,7 @@ pipeline {
     environment {
         SONAR_HOST_URL = 'http://sonarqube:9000'
         APP_URL        = 'http://app:8030'
-        SELENIUM_URL   = 'http://selenium:4444/wd/hub'
+        SELENIUM_REMOTE_URL = 'http://selenium:4444/wd/hub'
     }
 
     stages {
