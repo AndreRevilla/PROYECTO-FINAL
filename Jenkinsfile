@@ -83,14 +83,14 @@ pipeline {
                 sh '''
                     rm -rf performance-tests/report performance-tests/results.jtl
                     mkdir -p performance-tests/report
-                    docker run --rm --network ci-test_default \
+                    docker run --rm -u 0 --network ci-test_default \
                       --volumes-from $(hostname) -w "${WORKSPACE}/performance-tests" \
                       justb4/jmeter:latest \
-                      -n -t /tests/mooc_load_test.jmx \
+                      -n -t mooc_load_test.jmx \
                       -JTARGET_HOST=app \
                       -JTARGET_PORT=8030 \
-                      -l /tests/results.jtl \
-                      -e -o /tests/report
+                      -l results.jtl \
+                      -e -o report
                 '''
             }
         }
@@ -101,7 +101,7 @@ pipeline {
                     rm -rf security-tests
                     mkdir -p security-tests
                     chmod 777 security-tests
-                    docker run --rm --network ci-test_default \
+                    docker run --rm -u 0 --network ci-test_default \
                       --volumes-from $(hostname) -w "${WORKSPACE}/security-tests" \
                       ghcr.io/zaproxy/zaproxy:stable \
                       zap-baseline.py -t http://app:8030 -r zap-report.html -J zap-report.json -I
