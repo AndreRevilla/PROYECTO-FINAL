@@ -1,0 +1,68 @@
+services:
+  shared_mysql:
+    image: mysql:8
+    platform: linux/amd64
+    environment:
+      - MYSQL_ROOT_PASSWORD=
+      - MYSQL_ALLOW_EMPTY_PASSWORD=yes
+    entrypoint:
+      sh -c "
+        echo 'CREATE DATABASE IF NOT EXISTS mooc;CREATE DATABASE IF NOT EXISTS backoffice;' > /docker-entrypoint-initdb.d/init.sql;
+        /usr/local/bin/docker-entrypoint.sh --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+      "
+    command: ["--default-authentication-plugin=mysql_native_password"]
+    networks:
+      default:
+        aliases:
+          - codely-java_ddd_example-mysql
+
+  shared_rabbitmq:
+    image: rabbitmq:3.7-management
+    platform: linux/amd64
+    environment:
+      - RABBITMQ_DEFAULT_USER=codely
+      - RABBITMQ_DEFAULT_PASS=c0d3ly
+    networks:
+      default:
+        aliases:
+          - codely-java_ddd_example-rabbitmq
+
+  backoffice_elasticsearch:
+    image: elasticsearch:6.8.4
+    platform: linux/amd64
+    environment:
+      - discovery.type=single-node
+    networks:
+      default:
+        aliases:
+          - codely-java_ddd_example-elasticsearch
+
+  app:
+    build:
+      context: ..
+      dockerfile: ci/app/Dockerfile
+    depends_on:
+      - shared_mysql
+      - shared_rabbitmq
+      - backoffice_elasticsearch
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8030/students.html >/dev/null || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+
+  selenium:
+    image: selenium/standalone-chromium:4.26.0
+    shm_size: 2gb
+    ports:
+      - "4444:4444"
+    depends_on:
+      app:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:4444/wd/hub/status | grep -q '\"ready\": true' || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+      start_period: 5s
