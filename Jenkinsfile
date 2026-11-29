@@ -81,9 +81,9 @@ pipeline {
         stage('8. Performance Tests (Apache JMeter)') {
             steps {
                 sh '''
-                    rm -rf performance-tests/report performance-tests/results.jtl
+                    docker run --rm --volumes-from $(hostname) alpine rm -rf "${WORKSPACE}/performance-tests/report" "${WORKSPACE}/performance-tests/results.jtl"
                     mkdir -p performance-tests/report
-                    docker run --rm -u 0 --network ci-test_default \
+                    docker run --rm --network ci-test_default \
                       --volumes-from $(hostname) -w "${WORKSPACE}/performance-tests" \
                       justb4/jmeter:latest \
                       -n -t mooc_load_test.jmx \
@@ -98,13 +98,13 @@ pipeline {
         stage('9. Security Scan (OWASP ZAP)') {
             steps {
                 sh '''
-                    rm -rf security-tests
+                    docker run --rm --volumes-from $(hostname) alpine rm -rf "${WORKSPACE}/security-tests"
                     mkdir -p security-tests
                     chmod 777 security-tests
-                    docker run --rm -u 0 --network ci-test_default \
+                    docker run --rm --network ci-test_default \
                       --volumes-from $(hostname) -w "${WORKSPACE}/security-tests" \
                       ghcr.io/zaproxy/zaproxy:stable \
-                      bash -c "ln -sfn ${WORKSPACE}/security-tests /zap/wrk && zap-baseline.py -t http://app:8030 -r zap-report.html -J zap-report.json -I"
+                      bash -c "ln -sfn ${WORKSPACE}/security-tests /zap/wrk && bash -c "ln -sfn ${WORKSPACE}/security-tests /zap/wrk && zap-baseline.py -t http://app:8030 -r zap-report.html -J zap-report.json -I""
                 '''
             }
         }
