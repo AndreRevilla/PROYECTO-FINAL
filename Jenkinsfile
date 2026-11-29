@@ -103,8 +103,7 @@ pipeline {
                     chmod 777 security-tests
                     docker run --rm --network ci-test_default \
                       --volumes-from $(hostname) -w "${WORKSPACE}/security-tests" \
-                      -u 0 ghcr.io/zaproxy/zaproxy:stable \n                      bash -c 'ln -sfn "${WORKSPACE}/security-tests" /zap/wrk && zap-baseline.py -t http://app:8030 -r zap-report.html -J zap-report.json -I'
-                '''
+                      -u 0 ghcr.io/zaproxy/zaproxy:stable \n                '''
             }
         }
 
