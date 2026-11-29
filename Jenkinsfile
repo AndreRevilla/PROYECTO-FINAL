@@ -84,7 +84,7 @@ pipeline {
                     rm -rf performance-tests/report performance-tests/results.jtl
                     mkdir -p performance-tests/report
                     docker run --rm --network ci-test_default \
-                      -v "${WORKSPACE}/performance-tests:/tests" \
+                      --volumes-from $(hostname) -w "${WORKSPACE}/performance-tests" \
                       justb4/jmeter:latest \
                       -n -t /tests/mooc_load_test.jmx \
                       -JTARGET_HOST=app \
@@ -102,7 +102,7 @@ pipeline {
                     mkdir -p security-tests
                     chmod 777 security-tests
                     docker run --rm --network ci-test_default \
-                      -v "${WORKSPACE}/security-tests:/zap/wrk:rw" \
+                      --volumes-from $(hostname) -w "${WORKSPACE}/security-tests" \
                       ghcr.io/zaproxy/zaproxy:stable \
                       zap-baseline.py -t http://app:8030 -r zap-report.html -J zap-report.json -I
                 '''
