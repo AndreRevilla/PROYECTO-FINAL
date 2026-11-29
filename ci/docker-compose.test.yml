@@ -38,6 +38,8 @@ services:
     platform: linux/amd64
     environment:
       - discovery.type=single-node
+      - ES_JAVA_OPTS=-Xms256m -Xmx256m
+    restart: unless-stopped
     networks:
       default:
         aliases:
