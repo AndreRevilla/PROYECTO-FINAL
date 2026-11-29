@@ -1,8 +1,6 @@
 services:
   shared_mysql:
-    build:
-      context: ..
-      dockerfile: ci/mysql/Dockerfile
+    image: mysql:8.0
     platform: linux/amd64
     environment:
       - MYSQL_ROOT_PASSWORD=

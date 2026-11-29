@@ -25,6 +25,7 @@ pipeline {
                 sh '''
                     docker compose -p ci-test -f ci/docker-compose.test.yml down -v || true
                     docker compose -p ci-test -f ci/docker-compose.test.yml up -d --build --wait
+                    ./ci/init-db.sh
                     docker network connect ci-test_default $(hostname) || true
                 '''
             }
