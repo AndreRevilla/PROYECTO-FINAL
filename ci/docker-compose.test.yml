@@ -26,6 +26,12 @@ services:
       default:
         aliases:
           - codely-java_ddd_example-rabbitmq
+    healthcheck:
+      test: ["CMD-SHELL", "rabbitmq-diagnostics -q ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+      start_period: 10s
 
   backoffice_elasticsearch:
     image: elasticsearch:6.8.4
@@ -36,6 +42,12 @@ services:
       default:
         aliases:
           - codely-java_ddd_example-elasticsearch
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:9200 >/dev/null || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
 
   app:
     build:
@@ -47,9 +59,9 @@ services:
       shared_mysql:
         condition: service_healthy
       shared_rabbitmq:
-        condition: service_started
+        condition: service_healthy
       backoffice_elasticsearch:
-        condition: service_started
+        condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "curl -sf http://localhost:8030/students.html >/dev/null || exit 1"]
       interval: 5s
