@@ -104,7 +104,7 @@ pipeline {
                     docker run --rm -u 0 --network ci-test_default \
                       --volumes-from $(hostname) -w "${WORKSPACE}/security-tests" \
                       ghcr.io/zaproxy/zaproxy:stable \
-                      zap-baseline.py -t http://app:8030 -r zap-report.html -J zap-report.json -I
+                      bash -c "ln -sfn ${WORKSPACE}/security-tests /zap/wrk && zap-baseline.py -t http://app:8030 -r zap-report.html -J zap-report.json -I"
                 '''
             }
         }
