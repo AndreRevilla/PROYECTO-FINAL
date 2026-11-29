@@ -1,4 +1,4 @@
-FROM --platform=linux/amd64 mysql:8
+FROM mysql:8
 COPY src/mooc/main/resources/database/mooc.sql /tmp/mooc.sql
 COPY src/backoffice/main/resources/database/backoffice.sql /tmp/backoffice.sql
 RUN printf "CREATE DATABASE IF NOT EXISTS mooc;\nUSE mooc;\n" | cat - /tmp/mooc.sql > /docker-entrypoint-initdb.d/01-mooc.sql && \
