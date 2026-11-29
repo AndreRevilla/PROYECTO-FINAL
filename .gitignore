@@ -11,3 +11,5 @@ gradle-app.setting
 .env.local
 .env.*.local
 .DS_Store
+selenium-tests/target/
+selenium-tests/target/
