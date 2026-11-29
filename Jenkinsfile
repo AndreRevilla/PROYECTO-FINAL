@@ -33,7 +33,7 @@ pipeline {
 
         stage('4. Unit & Integration Tests (JaCoCo)') {
             steps {
-                sh './gradlew test --tests "*Should" jacocoTestReport'
+                sh './gradlew test jacocoTestReport'
             }
             post {
                 always {

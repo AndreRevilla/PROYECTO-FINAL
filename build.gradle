@@ -247,3 +247,6 @@ configurations.configureEach {
         }
     }
 }
+tasks.named('test') {
+    exclude '**/functional/**'
+}
