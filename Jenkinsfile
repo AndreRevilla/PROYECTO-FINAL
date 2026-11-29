@@ -3,8 +3,8 @@ pipeline {
 
     environment {
         SONAR_HOST_URL = 'http://sonarqube:9000'
-        APP_URL        = 'http://host.docker.internal:8030'
-        SELENIUM_URL   = 'http://host.docker.internal:4444/wd/hub'
+        APP_URL        = 'http://app:8030'
+        SELENIUM_URL   = 'http://selenium:4444/wd/hub'
     }
 
     stages {
@@ -20,7 +20,17 @@ pipeline {
             }
         }
 
-        stage('3. Unit Tests & Coverage (JaCoCo)') {
+        stage('3. Start Test Infrastructure') {
+            steps {
+                sh '''
+                    docker compose -p ci-test -f ci/docker-compose.test.yml down -v || true
+                    docker compose -p ci-test -f ci/docker-compose.test.yml up -d --build --wait
+                    docker network connect ci-test_default $(hostname) || true
+                '''
+            }
+        }
+
+        stage('4. Unit & Integration Tests (JaCoCo)') {
             steps {
                 sh './gradlew test jacocoTestReport'
             }
@@ -31,7 +41,7 @@ pipeline {
             }
         }
 
-        stage('4. Static Analysis (SonarQube)') {
+        stage('5. Static Analysis (SonarQube)') {
             steps {
                 withSonarQubeEnv('SonarQube') {
                     sh '''
@@ -42,15 +52,6 @@ pipeline {
                           -Dsonar.coverage.jacoco.xmlReportPaths=build/reports/jacoco/test/jacocoTestReport.xml
                     '''
                 }
-            }
-        }
-
-        stage('5. Start Test Environment') {
-            steps {
-                sh '''
-                    docker compose -p ci-test -f ci/docker-compose.test.yml down -v || true
-                    docker compose -p ci-test -f ci/docker-compose.test.yml up -d --build --wait
-                '''
             }
         }
 
@@ -117,9 +118,9 @@ pipeline {
                       -p 8031:8030 \
                       ci-test-app:latest
                     for i in $(seq 1 20); do
-                      if curl -sf http://host.docker.internal:8031/health-check >/dev/null; then
-                        echo "Despliegue productivo verificado en puerto 8031"
-                        curl -s http://host.docker.internal:8031/health-check
+                      if curl -sf http://mooc-prod-app:8030/health-check >/dev/null; then
+                        echo "Despliegue productivo verificado en puerto 8031 (contenedor mooc-prod-app)"
+                        curl -s http://mooc-prod-app:8030/health-check
                         exit 0
                       fi
                       sleep 2
@@ -133,6 +134,7 @@ pipeline {
 
     post {
         always {
+            sh 'docker network disconnect ci-test_default $(hostname) || true'
             archiveArtifacts artifacts: 'docs/openapi.yaml, performance-tests/results.jtl, performance-tests/report/**, security-tests/**', allowEmptyArchive: true
         }
     }
