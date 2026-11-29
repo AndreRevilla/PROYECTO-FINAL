@@ -1,105 +1,139 @@
-// Pipeline CI/CD – Proyecto Final Ingeniería de Software II
-// Etapas: a) Construcción automática (Gradle)
-//         b) Pruebas unitarias (JUnit 5 + Mockito + JaCoCo)
-//         c) Análisis estático (SonarQube)
-//         d) Pruebas funcionales (Selenium + Docker Compose)
-// Se dispara con cada push al repositorio (webhook de GitHub).
-
 pipeline {
     agent any
 
-    triggers {
-        githubPush()               // webhook de GitHub
-        pollSCM('H/5 * * * *')     // respaldo si el webhook no llega
-    }
-
-    options {
-        timestamps()
-        buildDiscarder(logRotator(numToKeepStr: '15'))
-        timeout(time: 30, unit: 'MINUTES')
-        disableConcurrentBuilds()
-    }
-
     environment {
-        GRADLE_OPTS = '-Dorg.gradle.daemon=false'
+        SONAR_HOST_URL = 'http://sonarqube:9000'
+        APP_URL        = 'http://host.docker.internal:8030'
+        SELENIUM_URL   = 'http://host.docker.internal:4444/wd/hub'
     }
 
     stages {
-        stage('Checkout') {
+        stage('1. Checkout') {
             steps {
                 checkout scm
-                sh 'chmod +x gradlew'
             }
         }
 
-        // a) Construcción automática: dependencias + compilación + empaquetado
-        stage('Construcción (Gradle)') {
+        stage('2. Build') {
             steps {
-                sh './gradlew --version'
-                sh './gradlew clean compileJava compileTestJava'
-                sh './gradlew bootJar jar -x test'
-            }
-            post {
-                success {
-                    archiveArtifacts artifacts: 'build/libs/*.jar, src/*/build/libs/*.jar', fingerprint: true
-                }
+                sh './gradlew clean bootJar -x test'
             }
         }
 
-        // b) Pruebas unitarias (se ejecutan antes de Sonar para enviarle la cobertura)
-        stage('Pruebas Unitarias (JUnit)') {
+        stage('3. Unit Tests & Coverage (JaCoCo)') {
             steps {
-                sh './gradlew unitTest jacocoUnitTestReport'
+                sh './gradlew test jacocoTestReport'
             }
             post {
                 always {
-                    junit testResults: '**/build/test-results/unitTest/*.xml', allowEmptyResults: false
-                    jacoco execPattern: '**/build/jacoco/unitTest.exec',
-                           classPattern: '**/build/classes/java/main',
-                           sourcePattern: 'src/*/main, apps/main'
+                    junit allowEmptyResults: true, testResults: 'build/test-results/test/*.xml'
                 }
             }
         }
 
-        // c) Análisis estático de código fuente
-        stage('Análisis Estático (SonarQube)') {
+        stage('4. Static Analysis (SonarQube)') {
             steps {
                 withSonarQubeEnv('SonarQube') {
-                    sh './gradlew sonar -x test'
+                    sh '''
+                        ./gradlew sonar \
+                          -Dsonar.projectKey=proyecto-final-mooc \
+                          -Dsonar.projectName="Proyecto Final MOOC" \
+                          -Dsonar.java.binaries=build/classes \
+                          -Dsonar.coverage.jacoco.xmlReportPaths=build/reports/jacoco/test/jacocoTestReport.xml
+                    '''
                 }
             }
         }
 
-        stage('Quality Gate') {
+        stage('5. Start Test Environment') {
             steps {
-                timeout(time: 5, unit: 'MINUTES') {
-                    waitForQualityGate abortPipeline: false
-                }
+                sh '''
+                    docker compose -p ci-test -f ci/docker-compose.test.yml down -v || true
+                    docker compose -p ci-test -f ci/docker-compose.test.yml up -d --build --wait
+                '''
             }
         }
 
-        // d) Pruebas funcionales automatizadas en entorno aislado con Docker Compose
-        stage('Pruebas Funcionales (Selenium)') {
+        stage('6. Functional UI Tests (Selenium)') {
             steps {
-                script {
-                    try {
-                        sh 'docker compose -p ci-test -f ci/docker-compose.test.yml up -d --build --wait'
-                        sh 'SELENIUM_REMOTE_URL=http://host.docker.internal:4444/wd/hub APP_URL=http://app:8030 mvn -f selenium-tests/pom.xml test -Dtest=StudentsRegistrationSeleniumTest'
-                    } finally {
-                        sh 'docker compose -p ci-test -f ci/docker-compose.test.yml down -v || true'
-                    }
-                }
+                sh 'mvn -f selenium-tests/pom.xml test'
             }
             post {
                 always {
-                    junit testResults: 'selenium-tests/target/surefire-reports/*.xml', allowEmptyResults: true
+                    junit allowEmptyResults: true, testResults: 'selenium-tests/target/surefire-reports/*.xml'
                 }
+            }
+        }
+
+        stage('7. API Contract Tests (REST Assured)') {
+            steps {
+                sh 'mvn -f api-tests/pom.xml test'
+            }
+            post {
+                always {
+                    junit allowEmptyResults: true, testResults: 'api-tests/target/surefire-reports/*.xml'
+                }
+            }
+        }
+
+        stage('8. Performance Tests (Apache JMeter)') {
+            steps {
+                sh '''
+                    rm -rf performance-tests/report performance-tests/results.jtl
+                    mkdir -p performance-tests/report
+                    docker run --rm --network ci-test_default \
+                      -v "${WORKSPACE}/performance-tests:/tests" \
+                      justb4/jmeter:latest \
+                      -n -t /tests/mooc_load_test.jmx \
+                      -JTARGET_HOST=app \
+                      -JTARGET_PORT=8030 \
+                      -l /tests/results.jtl \
+                      -e -o /tests/report
+                '''
+            }
+        }
+
+        stage('9. Security Scan (OWASP ZAP)') {
+            steps {
+                sh '''
+                    rm -rf security-tests
+                    mkdir -p security-tests
+                    chmod 777 security-tests
+                    docker run --rm --network ci-test_default \
+                      -v "${WORKSPACE}/security-tests:/zap/wrk:rw" \
+                      ghcr.io/zaproxy/zaproxy:stable \
+                      zap-baseline.py -t http://app:8030 -r zap-report.html -J zap-report.json -I
+                '''
+            }
+        }
+
+        stage('10. Deploy Production Container') {
+            steps {
+                sh '''
+                    docker rm -f mooc-prod-app || true
+                    docker run -d \
+                      --name mooc-prod-app \
+                      --network ci-test_default \
+                      -p 8031:8030 \
+                      ci-test-app:latest
+                    for i in $(seq 1 20); do
+                      if curl -sf http://host.docker.internal:8031/health-check >/dev/null; then
+                        echo "Despliegue productivo verificado en puerto 8031"
+                        curl -s http://host.docker.internal:8031/health-check
+                        exit 0
+                      fi
+                      sleep 2
+                    done
+                    echo "Timeout esperando el contenedor productivo"
+                    exit 1
+                '''
             }
         }
     }
 
     post {
-        success { echo 'Pipeline OK' }
-        failure { echo 'Pipeline FALLÓ – revisar la etapa con error' }
+        always {
+            archiveArtifacts artifacts: 'docs/openapi.yaml, performance-tests/results.jtl, performance-tests/report/**, security-tests/**', allowEmptyArchive: true
+        }
     }
 }

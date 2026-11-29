@@ -1,20 +1,22 @@
 services:
   shared_mysql:
-    image: mysql:8
+    build:
+      context: ..
+      dockerfile: ci/mysql/Dockerfile
     platform: linux/amd64
     environment:
       - MYSQL_ROOT_PASSWORD=
       - MYSQL_ALLOW_EMPTY_PASSWORD=yes
-    entrypoint:
-      sh -c "
-        echo 'CREATE DATABASE IF NOT EXISTS mooc;CREATE DATABASE IF NOT EXISTS backoffice;' > /docker-entrypoint-initdb.d/init.sql;
-        /usr/local/bin/docker-entrypoint.sh --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
-      "
-    command: ["--default-authentication-plugin=mysql_native_password"]
     networks:
       default:
         aliases:
           - codely-java_ddd_example-mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+      start_period: 10s
 
   shared_rabbitmq:
     image: rabbitmq:3.7-management
@@ -41,10 +43,15 @@ services:
     build:
       context: ..
       dockerfile: ci/app/Dockerfile
+    ports:
+      - "8030:8030"
     depends_on:
-      - shared_mysql
-      - shared_rabbitmq
-      - backoffice_elasticsearch
+      shared_mysql:
+        condition: service_healthy
+      shared_rabbitmq:
+        condition: service_started
+      backoffice_elasticsearch:
+        condition: service_started
     healthcheck:
       test: ["CMD-SHELL", "curl -sf http://localhost:8030/students.html >/dev/null || exit 1"]
       interval: 5s

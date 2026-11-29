@@ -1,0 +1,176 @@
+openapi: 3.0.3
+info:
+  title: API REST - Plataforma MOOC & Backoffice (Proyecto Final IS II)
+  version: 1.0.0
+  description: Especificación OpenAPI 3.0 de los servicios REST disponibles en los módulos MOOC y Backoffice.
+servers:
+  - url: http://localhost:8030
+    description: Servidor local / entorno de pruebas Docker
+tags:
+  - name: HealthCheck
+    description: Verificación de disponibilidad del servicio
+  - name: Students
+    description: Gestión y registro de estudiantes (Módulo MOOC)
+  - name: Courses
+    description: Creación y consulta de cursos (Módulo MOOC)
+  - name: CoursesCounter
+    description: Contador de cursos creados (Módulo MOOC)
+  - name: Notifications
+    description: Envío de boletines de cursos (Módulo MOOC)
+paths:
+  /health-check:
+    get:
+      tags: [HealthCheck]
+      summary: Verifica el estado operativo del backend MOOC
+      responses:
+        '200':
+          description: Servicio operativo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthCheckResponse'
+  /students:
+    post:
+      tags: [Students]
+      summary: Registra un nuevo estudiante
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StudentRequest'
+      responses:
+        '201':
+          description: Estudiante registrado correctamente
+          content:
+            text/plain:
+              schema:
+                type: string
+                example: Student registered successfully
+        '400':
+          description: Datos de entrada inválidos (nombre, apellido o correo)
+          content:
+            text/plain:
+              schema:
+                type: string
+        '409':
+          description: El correo electrónico del estudiante ya se encuentra registrado
+          content:
+            text/plain:
+              schema:
+                type: string
+  /courses/{id}:
+    put:
+      tags: [Courses]
+      summary: Crea un curso con un identificador UUID específico
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CourseRequest'
+      responses:
+        '201':
+          description: Curso creado exitosamente
+    get:
+      tags: [Courses]
+      summary: Consulta un curso por su identificador UUID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Detalle del curso encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CourseResponse'
+        '404':
+          description: Curso no encontrado
+  /courses-counter:
+    get:
+      tags: [CoursesCounter]
+      summary: Obtiene el total acumulado de cursos registrados
+      responses:
+        '200':
+          description: Total de cursos
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoursesCounterResponse'
+  /newsletter/{id}:
+    put:
+      tags: [Notifications]
+      summary: Dispara el envío del boletín de nuevos cursos
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '201':
+          description: Comando de notificación despachado
+components:
+  schemas:
+    HealthCheckResponse:
+      type: object
+      properties:
+        application:
+          type: string
+          example: mooc_backend
+        status:
+          type: string
+          example: ok
+    StudentRequest:
+      type: object
+      required: [name, surname, email]
+      properties:
+        name:
+          type: string
+          example: Ana
+        surname:
+          type: string
+          example: Torres
+        email:
+          type: string
+          format: email
+          example: ana.torres@ucsp.edu.pe
+    CourseRequest:
+      type: object
+      required: [name, duration]
+      properties:
+        name:
+          type: string
+          example: Ingeniería de Software II
+        duration:
+          type: string
+          example: 16 semanas
+    CourseResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        duration:
+          type: string
+    CoursesCounterResponse:
+      type: object
+      properties:
+        total:
+          type: integer
+          example: 3

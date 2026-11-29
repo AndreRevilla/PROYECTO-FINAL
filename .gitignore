@@ -13,3 +13,9 @@ gradle-app.setting
 .DS_Store
 selenium-tests/target/
 selenium-tests/target/
+
+# API, Performance & Security test outputs
+api-tests/target/
+performance-tests/report/
+performance-tests/results.jtl
+security-tests/
