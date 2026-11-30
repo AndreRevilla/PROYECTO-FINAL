@@ -96,17 +96,27 @@ pipeline {
         }
 
         stage('9. Security Scan (OWASP ZAP)') {
-            steps {
-                sh '''
-                    docker run --rm --volumes-from $(hostname) alpine rm -rf "${WORKSPACE}/security-tests"
-                    mkdir -p security-tests
-                    chmod 777 security-tests
-                    docker run --rm --network ci-test_default \
-                      --volumes-from $(hostname) -w "${WORKSPACE}/security-tests" \
-                      -u 0 ghcr.io/zaproxy/zaproxy:stable \
-                      bash -c 'mkdir -p /zap && ln -sfn "${WORKSPACE}/security-tests" /zap/wrk && zap-baseline.py -t http://app:8030 -r zap-report.html -J zap-report.json -I'                '''
-            }
-        }
+ 	   steps {
+ 	       sh '''
+        	docker run --rm --volumes-from $(hostname) alpine rm -rf "${WORKSPACE}/security-tests"
+            	mkdir -p security-tests
+            	chmod 777 security-tests
+
+            	# Ruta real en el host del volumen montado en /var/jenkins_home
+            	HOST_HOME=$(docker inspect $(hostname) \
+              	--format '{{range .Mounts}}{{if eq .Destination "/var/jenkins_home"}}{{.Source}}{{end}}{{end}}')
+            	[ -n "$HOST_HOME" ] || { echo "No se encontró el mount de /var/jenkins_home"; exit 1; }
+
+            	HOST_WS="${HOST_HOME}${WORKSPACE#/var/jenkins_home}"
+            	echo "ZAP bind mount: ${HOST_WS}/security-tests -> /zap/wrk"
+
+            	docker run --rm --network ci-test_default -u 0 \
+              	-v "${HOST_WS}/security-tests:/zap/wrk:rw" \
+              	ghcr.io/zaproxy/zaproxy:stable \
+              	zap-baseline.py -t http://app:8030 -r zap-report.html -J zap-report.json -I
+       		'''
+	    }
+	}
 
         stage('10. Deploy Production Container') {
             steps {
